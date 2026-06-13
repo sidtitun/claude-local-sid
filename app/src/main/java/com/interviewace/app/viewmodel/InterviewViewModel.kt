@@ -3,6 +3,8 @@ package com.interviewace.app.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.anthropic.client.AnthropicClient
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.errors.AnthropicException
 import com.interviewace.app.data.ApiKeyStore
 import com.interviewace.app.data.ClaudeInterviewer
@@ -31,6 +33,7 @@ data class InterviewUiState(
 class InterviewViewModel(app: Application) : AndroidViewModel(app) {
 
     private val keyStore = ApiKeyStore(app)
+    private var client: AnthropicClient? = null
     private var interviewer: ClaudeInterviewer? = null
     private var systemPrompt: String = ""
 
@@ -53,10 +56,11 @@ class InterviewViewModel(app: Application) : AndroidViewModel(app) {
         }
         val config = _state.value.config
         systemPrompt = InterviewPrompts.systemPrompt(config)
-        interviewer = ClaudeInterviewer(apiKey).also { it.reset() }
+        if (client == null) {
+            client = AnthropicOkHttpClient.builder().apiKey(apiKey).build()
+        }
+        interviewer = ClaudeInterviewer(client!!).also { it.reset() }
         _state.update { it.copy(messages = emptyList(), isFinished = false, error = null) }
-        // Kickoff turn is hidden from the transcript — the first visible message
-        // is the interviewer's opening question.
         streamTurn(InterviewPrompts.KICKOFF, showUserTurn = false)
     }
 
@@ -73,17 +77,18 @@ class InterviewViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun streamTurn(userText: String, showUserTurn: Boolean) {
         val claude = interviewer ?: return
-        _state.update {
-            it.copy(
-                messages = if (showUserTurn) {
-                    it.messages + ChatMessage(Sender.CANDIDATE, userText)
-                } else it.messages,
-                streamingReply = "",
-                isStreaming = true,
-                error = null,
-            )
-        }
         viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    messages = if (showUserTurn) {
+                        it.messages + ChatMessage(Sender.CANDIDATE, userText)
+                    } else it.messages,
+                    streamingReply = "",
+                    isStreaming = true,
+                    error = null,
+                )
+            }
+            val buffer = StringBuilder()
             claude.sendAndStream(systemPrompt, userText)
                 .catch { e ->
                     val message = when (e) {
@@ -104,8 +109,14 @@ class InterviewViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 .collect { token ->
-                    _state.update { it.copy(streamingReply = it.streamingReply + token) }
+                    buffer.append(token)
+                    if (buffer.length % 20 == 0) {
+                        _state.update { it.copy(streamingReply = buffer.toString()) }
+                    }
                 }
+            if (buffer.isNotEmpty()) {
+                _state.update { it.copy(streamingReply = buffer.toString()) }
+            }
         }
     }
 }

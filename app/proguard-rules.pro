@@ -1,6 +1,12 @@
 # Anthropic SDK + Jackson rely on reflection for JSON (de)serialization
 -keep class com.anthropic.** { *; }
 -keep class com.fasterxml.jackson.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
 -dontwarn java.beans.**
 -dontwarn org.w3c.dom.bootstrap.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontnote com.anthropic.**
+-dontnote com.fasterxml.jackson.**

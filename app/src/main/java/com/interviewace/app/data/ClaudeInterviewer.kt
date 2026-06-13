@@ -16,11 +16,7 @@ import kotlin.jvm.optionals.getOrNull
  * conversation history is sent on every turn; responses stream back over SSE
  * so the interviewer's reply renders token by token.
  */
-class ClaudeInterviewer(apiKey: String) {
-
-    private val client: AnthropicClient = AnthropicOkHttpClient.builder()
-        .apiKey(apiKey)
-        .build()
+class ClaudeInterviewer(private val client: AnthropicClient) {
 
     private val history = mutableListOf<MessageParam>()
 
